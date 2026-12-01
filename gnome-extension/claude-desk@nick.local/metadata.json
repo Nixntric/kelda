@@ -1,0 +1,10 @@
+{
+  "uuid": "claude-desk@nick.local",
+  "name": "Kelda",
+  "description": "Desktop side of ~/Apps/kelda: lets the Kelda harness take screenshots and drive a virtual mouse/keyboard over D-Bus (org.nick.ClaudeDesk), and shows an orange working border, Claude's cursor and a Stop pill while it does.",
+  "shell-version": [
+    "48",
+    "49",
+    "50"
+  ]
+}

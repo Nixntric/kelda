@@ -1,0 +1,40 @@
+.claude-desk-tag {
+    background-color: #D97757;
+    color: #fff;
+    font-size: 9pt;
+    font-weight: bold;
+    border-radius: 6px;
+    padding: 1px 6px;
+}
+.claude-desk-ripple {
+    border: 3px solid #D97757;
+    border-radius: 999px;
+    background-color: rgba(217, 119, 87, 0.18);
+}
+.claude-desk-pill {
+    background-color: rgba(28, 28, 28, 0.94);
+    border: 1px solid rgba(217, 119, 87, 0.65);
+    border-radius: 999px;
+    padding: 6px 6px 6px 16px;
+    spacing: 10px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.claude-desk-spark {
+    color: #D97757;
+    font-size: 15pt;
+    font-weight: bold;
+}
+.claude-desk-status {
+    color: #f0ece8;
+    font-size: 10.5pt;
+}
+.claude-desk-stop {
+    background-color: #D97757;
+    color: #fff;
+    font-size: 10pt;
+    font-weight: bold;
+    border-radius: 999px;
+    padding: 5px 16px;
+}
+.claude-desk-stop:hover { background-color: #e58b6d; }
+.claude-desk-stop:active { background-color: #c2654a; }

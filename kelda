@@ -1,0 +1,4 @@
+#!/bin/bash
+# Launcher: runs the harness from its venv (symlinked into ~/.local/bin).
+DIR="$(dirname "$(readlink -f "$0")")"
+exec "$DIR/.venv/bin/python" "$DIR/kelda.py" "$@"
