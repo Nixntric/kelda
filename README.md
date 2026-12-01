@@ -25,7 +25,7 @@ The MCP server starts each task on the monitor with the focused window (else the
 
 **Sharing the computer.** You can keep using the machine while Claude works. The extension watches for real input (GNOME's idle monitor, plus any pointer motion Claude didn't make). Any mouse or keyboard activity from you pauses Claude for 4 seconds: its actions fail with `USER_ACTIVE` and do nothing, the status pill says so, and Claude waits and retries. Clicks also check that the pointer is still where Claude left it (`POINTER_MOVED`). Releasing held keys and buttons is always allowed. Your real cursor stays visible under Claude's: hiding it would make Mutter withhold pointer focus from apps, so clicks would never arrive.
 
-The `desktop` subagent (`~/.claude/agents/desktop.md`) is limited to those tools and carries the safety rules, so you can just tell Claude Code to "use the desktop agent to ...". The overlay appears on the first tool call and disappears on `done` or after 90 s idle. If you press Stop, the next tool call fails with a message telling Claude to stop and ask you.
+The `big-man` subagent (`agents/big-man.md`; copy it to `~/.claude/agents/`) is limited to those tools and carries the safety rules, so you can just tell Claude Code to "use big-man to ...". The overlay appears on the first tool call and disappears on `done` or after 90 s idle. If you press Stop, the next tool call fails with a message telling Claude to stop and ask you.
 
 ## How it works
 
