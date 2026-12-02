@@ -3,9 +3,24 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
+import GObject from 'gi://GObject';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+// The overlay must be invisible to picking: drag-and-drop (dnd.js) finds drop
+// targets with Clutter.PickMode.ALL, which ignores `reactive`, so the
+// full-screen border and the drawn cursor would swallow every drop. Only the
+// status pill (the Stop button) stays pickable.
+const OverlayRoot = GObject.registerClass(
+class OverlayRoot extends St.Widget {
+    vfunc_pick(context) {
+        for (const child of this.get_children()) {
+            if (child._claudePickable && child.visible)
+                child.pick(context);
+        }
+    }
+});
 
 // Desktop side of Kelda (~/Apps/kelda).
 //
@@ -133,7 +148,7 @@ export default class ClaudeDesk extends Extension {
     // ---------------------------------------------------------------- overlay
 
     _buildOverlay(mon) {
-        const root = new St.Widget({reactive: false, x: 0, y: 0});
+        const root = new OverlayRoot({reactive: false, x: 0, y: 0});
         Main.layoutManager.uiGroup.add_child(root);
 
         // Glow: a crisp border plus wider, fainter bands fading inward.
@@ -169,6 +184,7 @@ export default class ClaudeDesk extends Extension {
             this._stopRequested = true;
             status.text = 'Stopping…';
         });
+        pill._claudePickable = true;
         pill.add_child(spark);
         pill.add_child(status);
         pill.add_child(stop);

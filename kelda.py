@@ -274,7 +274,22 @@ def run_action(desk, name, inp):
             desk.hold(mods, True)
         desk.button(1, True)
         try:
-            desk.move(inp['coordinate'])
+            # Toolkits (GNOME Shell's app grid, DnD in GTK) need the pointer
+            # to cross a drag threshold, travel, and rest over the target
+            # before release; an instant press-move-release snaps back.
+            sx, sy = inp['start_coordinate']
+            tx, ty = inp['coordinate']
+            time.sleep(0.15)
+            desk.move([sx + 12, sy + 12])
+            time.sleep(0.25)
+            for i in range(1, 9):
+                desk.move([sx + (tx - sx) * i / 8, sy + (ty - sy) * i / 8])
+                time.sleep(0.04)
+            time.sleep(0.6)
+            desk.move([tx + 2, ty + 2])
+            time.sleep(0.15)
+            desk.move([tx, ty])
+            time.sleep(0.35)
         finally:
             desk.button(1, False)
             if mods:
