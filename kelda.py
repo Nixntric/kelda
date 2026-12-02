@@ -61,6 +61,7 @@ class Desk:
             ) from e
         self.geom = None      # logical monitor rect (x, y, w, h)
         self.shot_size = None  # size of the screenshots Claude sees
+        self.drag_mods = None  # modifier keyvals while a two-step drag is held
 
     def call(self, method, sig=None, *args, timeout=60_000):
         try:
@@ -244,9 +245,64 @@ def describe(name, inp):
         return f'Pressing {inp.get("text", "")}'
     if name in BUTTONS or name == 'left_click_drag':
         return name.replace('_', ' ').capitalize()
+    if name == 'left_click_drag_start':
+        return 'Dragging (checking before the drop)'
+    if name == 'left_click_drag_end':
+        return 'Cancelling the drag' if inp.get('cancel') else 'Dropping'
     return {'screenshot': 'Looking at the screen', 'zoom': 'Zooming in',
             'scroll': f'Scrolling {inp.get("scroll_direction", "")}',
             'wait': 'Waiting', 'mouse_move': 'Moving the mouse'}.get(name, name)
+
+
+# Toolkits (GNOME Shell's app grid, DnD in GTK) need the pointer to cross a
+# drag threshold, travel, and rest over the target before release; an
+# instant press-move-release snaps back.
+def drag_press(desk, start, toward, mods):
+    """Press at start, cross the drag threshold and glide to `toward` (held)."""
+    desk.move(start)
+    if mods:
+        desk.hold(mods, True)
+    desk.button(1, True)
+    try:
+        sx, sy = start
+        tx, ty = toward
+        time.sleep(0.15)
+        desk.move([sx + 12, sy + 12])
+        time.sleep(0.25)
+        for i in range(1, 9):
+            desk.move([sx + (tx - sx) * i / 8, sy + (ty - sy) * i / 8])
+            time.sleep(0.04)
+        time.sleep(0.6)
+    except BaseException:
+        drag_cancel_keys(desk)
+        drag_release(desk, mods)
+        raise
+
+
+def drag_hover(desk, target):
+    """Settle over the drop target (a small wiggle so it registers the hover)."""
+    tx, ty = target
+    desk.move([tx + 2, ty + 2])
+    time.sleep(0.15)
+    desk.move([tx, ty])
+    time.sleep(0.35)
+
+
+def drag_cancel_keys(desk):
+    """Escape cancels a drag in GNOME Shell and GTK, so release drops nothing."""
+    try:
+        desk.keys([keyval('Escape')])
+    except DeskError:
+        pass  # e.g. USER_ACTIVE: still release below
+    time.sleep(0.15)
+
+
+def drag_release(desk, mods):
+    try:
+        desk.button(1, False)
+    finally:
+        if mods:
+            desk.hold(mods, False)
 
 
 def run_action(desk, name, inp):
@@ -269,32 +325,33 @@ def run_action(desk, name, inp):
         return ok
     if name == 'left_click_drag':
         mods = modifiers(inp.get('text'))
-        desk.move(inp['start_coordinate'])
-        if mods:
-            desk.hold(mods, True)
-        desk.button(1, True)
+        drag_press(desk, inp['start_coordinate'], inp['coordinate'], mods)
         try:
-            # Toolkits (GNOME Shell's app grid, DnD in GTK) need the pointer
-            # to cross a drag threshold, travel, and rest over the target
-            # before release; an instant press-move-release snaps back.
-            sx, sy = inp['start_coordinate']
-            tx, ty = inp['coordinate']
-            time.sleep(0.15)
-            desk.move([sx + 12, sy + 12])
-            time.sleep(0.25)
-            for i in range(1, 9):
-                desk.move([sx + (tx - sx) * i / 8, sy + (ty - sy) * i / 8])
-                time.sleep(0.04)
-            time.sleep(0.6)
-            desk.move([tx + 2, ty + 2])
-            time.sleep(0.15)
-            desk.move([tx, ty])
-            time.sleep(0.35)
+            drag_hover(desk, inp['coordinate'])
         finally:
-            desk.button(1, False)
-            if mods:
-                desk.hold(mods, False)
+            drag_release(desk, mods)
         return ok
+    if name == 'left_click_drag_start':
+        if desk.drag_mods is not None:
+            raise ValueError('A drag is already held: finish it with drag_end first.')
+        mods = modifiers(inp.get('text'))
+        drag_press(desk, inp['start_coordinate'], inp['coordinate'], mods)
+        desk.drag_mods = mods
+        time.sleep(0.4)  # let layouts that reflow during a drag settle
+        return [screenshot(desk)]
+    if name == 'left_click_drag_end':
+        if desk.drag_mods is None:
+            raise ValueError('No drag is held: start one with drag_start.')
+        mods, desk.drag_mods = desk.drag_mods, None
+        try:
+            if inp.get('cancel'):
+                drag_cancel_keys(desk)
+            else:
+                drag_hover(desk, inp['coordinate'])
+        finally:
+            drag_release(desk, mods)
+        time.sleep(0.3)
+        return [screenshot(desk)]
     if name == 'left_mouse_down':
         desk.button(1, True)
         return ok

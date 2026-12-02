@@ -23,6 +23,9 @@ from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 # Smaller than the API harness: screenshots land in Claude Code's context.
 cd.LIMIT_W, cd.LIMIT_H = 1568, 1568
 IDLE_END_S = 90
+DRAG_HELD_S = 30  # a held drag_start is cancelled after this long idle
+# Allowed while a drag_start is held (anything else would disturb the drag).
+WHILE_DRAGGING = {'screenshot', 'zoom', 'wait', 'mouse_move', 'left_click_drag_end'}
 SETTLE_S = 0.35
 
 INSTRUCTIONS = """\
@@ -72,6 +75,7 @@ class Session:
                 raise RuntimeError('The user pressed Stop on the desktop. Stop working and ask '
                                    'the user how they want to continue.')
         if not self.active:
+            d.drag_mods = None  # a new extension session holds no buttons
             if self.pinned is not None:
                 want = self.pinned
             else:
@@ -98,7 +102,8 @@ class Session:
     def _touch(self):
         if self.timer:
             self.timer.cancel()
-        self.timer = threading.Timer(IDLE_END_S, self.end)
+        held = self.desk is not None and self.desk.drag_mods is not None
+        self.timer = threading.Timer(DRAG_HELD_S if held else IDLE_END_S, self.end)
         self.timer.daemon = True
         self.timer.start()
 
@@ -108,8 +113,22 @@ class Session:
                 self.timer.cancel()
                 self.timer = None
             if self.active and self.desk:
+                self.cancel_drag()
                 self.desk.end()
             self.active = False
+
+
+    def cancel_drag(self):
+        """Escape a held drag_start, then release, so nothing gets dropped."""
+        d = self.desk
+        if d is None or d.drag_mods is None:
+            return
+        mods, d.drag_mods = d.drag_mods, None
+        cd.drag_cancel_keys(d)
+        try:
+            cd.drag_release(d, mods)
+        except cd.DeskError:
+            pass  # the extension also releases held buttons when the session ends
 
 
 S = Session()
@@ -135,8 +154,14 @@ def act(name, inp, want_shot=True, note=None):
 def _act(name, inp, want_shot, note):
     with S.lock:
         d = S.ensure()
+        if d.drag_mods is not None and name not in WHILE_DRAGGING:
+            raise ValueError('A drag is still held from drag_start. Finish it with drag_end '
+                             '(or drag_end with cancel=true) before doing anything else.')
         d.status(cd.describe(name, inp))
-        content = cd.run_action(d, name, inp)
+        try:
+            content = cd.run_action(d, name, inp)
+        finally:
+            S._touch()  # re-arm: a held drag gets the shorter timeout
         if content and content[0]['type'] == 'image':
             w, h = d.shot_size
             img = Image(data=base64.b64decode(content[0]['source']['data']), format='jpeg')
@@ -182,9 +207,39 @@ def move_mouse(x: int, y: int, screenshot: bool = False):
 @mcp.tool()
 def drag(from_x: int, from_y: int, to_x: int, to_y: int, modifiers: str = '',
          screenshot: bool = True):
-    """Press the left button at (from_x, from_y), drag to (to_x, to_y), release."""
+    """Press the left button at (from_x, from_y), drag to (to_x, to_y), release.
+    If things may shift once the drag starts (app grids, reorderable lists, tabs),
+    use drag_start + drag_end instead, to check the target before dropping."""
     return act('left_click_drag', {'start_coordinate': [from_x, from_y],
                                    'coordinate': [to_x, to_y], 'text': modifiers or None}, screenshot)
+
+
+@mcp.tool()
+def drag_start(from_x: int, from_y: int, to_x: int, to_y: int, modifiers: str = ''):
+    """Two-step drag, for drops that need a look first. Presses at (from_x, from_y),
+    drags to (to_x, to_y) and hovers there with the button STILL HELD, then returns
+    a screenshot taken mid-drag. Things often move once a drag begins (grids reflow,
+    lists open a gap, folders spring open), so check where the real target is now,
+    then call drag_end with its current position. While held, only screenshot, zoom,
+    wait, move_mouse (e.g. to hover at a page edge) and drag_end work. A held drag
+    left alone for 30 s is cancelled."""
+    return act('left_click_drag_start', {'start_coordinate': [from_x, from_y],
+                                         'coordinate': [to_x, to_y],
+                                         'text': modifiers or None},
+               note='The button is still held (mid-drag). Find the target in this '
+                    'screenshot, then call drag_end(x, y), or drag_end(cancel=true).')
+
+
+@mcp.tool()
+def drag_end(x: int | None = None, y: int | None = None, cancel: bool = False):
+    """Finish a drag_start: move to (x, y), hover briefly and release there.
+    cancel=true presses Escape before releasing instead, so nothing is dropped.
+    Returns a screenshot after the drop."""
+    if not cancel and (x is None or y is None):
+        raise ToolError('Give x and y for the drop, or cancel=true.')
+    return act('left_click_drag_end', {'coordinate': [x, y], 'cancel': cancel},
+               note='Cancelled (Escape, then released).' if cancel else
+                    'Released. Check the result in this screenshot.')
 
 
 @mcp.tool()

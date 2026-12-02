@@ -15,7 +15,7 @@ Press **Stop** on the pill, or Ctrl+C in the terminal, to interrupt. After a Sto
 
 ## From Claude Code
 
-`mcp_server.py` exposes the same desktop to Claude Code as MCP tools (`screenshot`, `click`, `type_text`, `press_key`, `scroll`, `drag`, `zoom`, `set_status`, `done`, ...). It runs on your Claude Code plan, so it needs no API key. Registered with:
+`mcp_server.py` exposes the same desktop to Claude Code as MCP tools (`screenshot`, `click`, `type_text`, `press_key`, `scroll`, `drag`, `drag_start`/`drag_end` (a drag that pauses mid-way so Claude can check the target before dropping), `zoom`, `set_status`, `done`, ...). It runs on your Claude Code plan, so it needs no API key. Registered with:
 
 ```
 claude mcp add --scope user kelda -- ~/Apps/kelda/.venv/bin/python ~/Apps/kelda/mcp_server.py
